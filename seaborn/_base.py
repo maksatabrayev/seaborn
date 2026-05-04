@@ -99,17 +99,26 @@ class HueMapping(SemanticMapping):
     def __init__(
         self, plotter, palette=None, order=None, norm=None, saturation=1,
     ):
-        """Map the levels of the `hue` variable to distinct colors.
-
-        Parameters
-        ----------
-        # TODO add generic parameters
-
-        """
+        """Map the levels of the `hue` variable to distinct colors."""
         super().__init__(plotter)
+        self._setup_mapping(plotter, palette, order, norm, saturation)
 
+    def _setup_mapping(self, plotter, palette, order, norm, saturation):
         data = plotter.plot_data.get("hue", pd.Series(dtype=float))
+        palette = self._validate_palette(palette)
 
+        if data.isna().all():
+            if palette is not None:
+                msg = "Ignoring `palette` because no `hue` variable has been assigned."
+                warnings.warn(msg, stacklevel=4)
+            self._reset_mapping(saturation, palette)
+        else:
+            map_type = self.infer_map_type(
+                palette, norm, plotter.input_format, plotter.var_types["hue"]
+            )
+            self._apply_mapping(data, map_type, palette, order, norm, saturation)
+
+    def _validate_palette(self, palette):
         if isinstance(palette, np.ndarray):
             msg = (
                 "Numpy array is not a supported type for `palette`. "
@@ -117,59 +126,42 @@ class HueMapping(SemanticMapping):
                 "This will become an error in v0.14"
             )
             warnings.warn(msg, stacklevel=4)
-            palette = palette.tolist()
+            return palette.tolist()
+        return palette
 
-        if data.isna().all():
-            if palette is not None:
-                msg = "Ignoring `palette` because no `hue` variable has been assigned."
-                warnings.warn(msg, stacklevel=4)
+    def _reset_mapping(self, saturation, palette):
+        self.saturation = saturation
+        self.map_type = None
+        self.lookup_table = {}
+        self.palette = palette
+        self.levels = []
+        self.norm = None
+        self.cmap = None
+
+    def _apply_mapping(self, data, map_type, palette, order, norm, saturation):
+        if map_type == "numeric":
+            data = pd.to_numeric(data)
+            levels, lookup_table, norm, cmap = self.numeric_mapping(
+                data, palette, norm,
+            )
+        elif map_type == "categorical":
+            cmap = norm = None
+            levels, lookup_table = self.categorical_mapping(
+                data, palette, order,
+            )
         else:
-
-            map_type = self.infer_map_type(
-                palette, norm, plotter.input_format, plotter.var_types["hue"]
+            cmap = norm = None
+            levels, lookup_table = self.categorical_mapping(
+                list(data), palette, order,
             )
 
-            # Our goal is to end up with a dictionary mapping every unique
-            # value in `data` to a color. We will also keep track of the
-            # metadata about this mapping we will need for, e.g., a legend
-
-            # --- Option 1: numeric mapping with a matplotlib colormap
-
-            if map_type == "numeric":
-
-                data = pd.to_numeric(data)
-                levels, lookup_table, norm, cmap = self.numeric_mapping(
-                    data, palette, norm,
-                )
-
-            # --- Option 2: categorical mapping using seaborn palette
-
-            elif map_type == "categorical":
-
-                cmap = norm = None
-                levels, lookup_table = self.categorical_mapping(
-                    data, palette, order,
-                )
-
-            # --- Option 3: datetime mapping
-
-            else:
-                # TODO this needs actual implementation
-                cmap = norm = None
-                levels, lookup_table = self.categorical_mapping(
-                    # Casting data to list to handle differences in the way
-                    # pandas and numpy represent datetime64 data
-                    list(data), palette, order,
-                )
-
-            self.saturation = saturation
-            self.map_type = map_type
-            self.lookup_table = lookup_table
-            self.palette = palette
-            self.levels = levels
-            self.norm = norm
-            self.cmap = cmap
-
+        self.saturation = saturation
+        self.map_type = map_type
+        self.lookup_table = lookup_table
+        self.palette = palette
+        self.levels = levels
+        self.norm = norm
+        self.cmap = cmap
     def _lookup_single(self, key):
         """Get the color for a single value, using colormap to interpolate."""
         try:
