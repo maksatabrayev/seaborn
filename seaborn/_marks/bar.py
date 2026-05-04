@@ -26,6 +26,8 @@ if TYPE_CHECKING:
 
 class BarBase(Mark):
 
+    _patch_type: type[mpl.patches.Rectangle] = mpl.patches.Rectangle
+
     def _make_patches(self, data, scales, orient):
 
         transform = scales[orient]._matplotlib_scale.get_transform()
@@ -62,20 +64,24 @@ class BarBase(Mark):
             if not np.nan_to_num(row[val_dim]):
                 continue
 
-            bar = mpl.patches.Rectangle(
-                xy=(row["x"], row["y"]),
-                width=row["w"],
-                height=row["h"],
-                facecolor=row["facecolor"],
-                edgecolor=row["edgecolor"],
-                linestyle=row["edgestyle"],
-                linewidth=row["edgewidth"],
-                **self.artist_kws,
-            )
+            bar = self._create_patch(row)
             bars.append(bar)
             vals.append(row[val_dim])
 
         return bars, vals
+
+    def _create_patch(self, row: dict[str, Any]) -> mpl.patches.Rectangle:
+        """Instantiate the matplotlib artist for a single bar."""
+        return self._patch_type(
+            xy=(row["x"], row["y"]),
+            width=row["w"],
+            height=row["h"],
+            facecolor=row["facecolor"],
+            edgecolor=row["edgecolor"],
+            linestyle=row["edgestyle"],
+            linewidth=row["edgewidth"],
+            **self.artist_kws,
+        )
 
     def _resolve_properties(self, data, scales):
 
