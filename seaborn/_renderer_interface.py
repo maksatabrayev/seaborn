@@ -1,17 +1,10 @@
-"""Abstract renderer interface for seaborn plot backends."""
+"""Abstract renderer interfaces — each interface is narrow and role-specific."""
 from abc import ABC, abstractmethod
 
 
-class AbstractPlotRenderer(ABC):
-    """Fat interface that all plot renderers must implement.
+class BaseRenderer(ABC):
+    """Core 2-D rendering contract shared by all renderers."""
 
-    ISP VIOLATION: concrete renderers that only draw 2-D plots are forced to
-    implement `render_surface`, `set_z_label`, and `set_view_angle`, which are
-    meaningless for them.  Renderers that produce static images are forced to
-    implement `start_animation` / `stop_animation` even though they never animate.
-    """
-
-    # --- common 2-D methods ---
     @abstractmethod
     def render_line(self, x, y, **kwargs): ...
 
@@ -24,7 +17,10 @@ class AbstractPlotRenderer(ABC):
     @abstractmethod
     def set_ylabel(self, label): ...
 
-    # --- 3-D methods (irrelevant for 2-D renderers) ---
+
+class ThreeDRenderer(ABC):
+    """Additional contract for renderers that support 3-D projection."""
+
     @abstractmethod
     def render_surface(self, x, y, z, **kwargs): ...
 
@@ -34,7 +30,10 @@ class AbstractPlotRenderer(ABC):
     @abstractmethod
     def set_view_angle(self, elev, azim): ...
 
-    # --- animation methods (irrelevant for static renderers) ---
+
+class AnimatedRenderer(ABC):
+    """Additional contract for renderers that support animation."""
+
     @abstractmethod
     def start_animation(self, interval_ms): ...
 
@@ -45,8 +44,8 @@ class AbstractPlotRenderer(ABC):
     def export_animation(self, path): ...
 
 
-class MatplotlibRenderer(AbstractPlotRenderer):
-    """2-D Matplotlib renderer — forced to stub out 3-D and animation methods."""
+class MatplotlibRenderer(BaseRenderer):
+    """2-D Matplotlib renderer — only implements what it actually supports."""
 
     def render_line(self, x, y, **kwargs):
         pass  # real implementation omitted
@@ -60,21 +59,28 @@ class MatplotlibRenderer(AbstractPlotRenderer):
     def set_ylabel(self, label):
         pass
 
-    # ---- forced stubs — violates ISP ----
+
+class Matplotlib3DRenderer(MatplotlibRenderer, ThreeDRenderer):
+    """3-D Matplotlib renderer — extends 2-D renderer with depth capabilities."""
+
     def render_surface(self, x, y, z, **kwargs):
-        raise NotImplementedError("MatplotlibRenderer does not support 3-D surfaces")
+        pass
 
     def set_z_label(self, label):
-        raise NotImplementedError
+        pass
 
     def set_view_angle(self, elev, azim):
-        raise NotImplementedError
+        pass
+
+
+class AnimatedMatplotlibRenderer(MatplotlibRenderer, AnimatedRenderer):
+    """2-D renderer that additionally supports frame-by-frame animation."""
 
     def start_animation(self, interval_ms):
-        raise NotImplementedError("MatplotlibRenderer does not animate")
+        pass
 
     def stop_animation(self):
-        raise NotImplementedError
+        pass
 
     def export_animation(self, path):
-        raise NotImplementedError
+        pass
